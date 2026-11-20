@@ -38,7 +38,7 @@ export default function Signup() {
       return
     }
 
-    const { error } = await supabase.auth.signUp({
+    const { data: signUpData, error } = await supabase.auth.signUp({
       email: formData.email,
       password: formData.password,
       options: {
@@ -56,13 +56,18 @@ export default function Signup() {
     if (error) {
       setError(error.message)
       setLoading(false)
+    } else if (signUpData?.user && Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0) {
+      // Supabase reports success for an email that already has an account but sends no confirmation email.
+      setError('An account with this email already exists. Sign in instead, or use "Forgot password" on the sign-in page.')
+      setLoading(false)
     } else {
       try {
-        await fetch('/api/email/welcome', {
+        const res = await fetch('/api/email/welcome', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ firstName: formData.firstName, email: formData.email, barName: formData.barName })
         })
+        if (!res.ok) console.error('Welcome email failed:', res.status, await res.text().catch(() => ''))
       } catch (emailError) {
         console.error('Welcome email failed:', emailError)
       }

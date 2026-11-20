@@ -355,6 +355,17 @@ Key env vars (set in Vercel dashboard):
 
 ---
 
+## Signup flow & marketing site (Nov 2026)
+
+- **Two Vercel projects:** this app (`app.inventorysux.com`) and the marketing/splash site (`inventorysux-web`, static `index.html`, separate repo).
+- **Free trial signup happens only in the app** (`app/auth/signup/page.js`: first, last, bar, city/state optional, email, password). Every "Start Free Trial" button on the splash site links straight to `https://app.inventorysux.com/auth/signup`. The account must be created on the app's own domain so the confirmation link can sign the person in.
+- **Emails:** the "confirm your account" email is sent by **Supabase Auth** through custom SMTP (Authentication -> Emails -> SMTP Settings -> SendGrid, user `apikey`). The **welcome** email is sent by `app/api/email/welcome/route.js` through SendGrid. They are two different emails.
+- **Repeat signups:** Supabase returns success with an empty `identities` array and sends nothing when the email already has an account. The signup page detects that, tells the visitor to sign in, and skips the welcome email.
+- **Auth callback:** `app/auth/callback/route.js` must `await cookies()` (Next 16 made it async; the old sync call returned a 500 on every confirmation link).
+- The old splash page forms (trial + "Get on the list") never submitted anything; both were removed.
+
+---
+
 ## Outstanding / Next Sessions
 
 ### Immediate
