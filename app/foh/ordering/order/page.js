@@ -274,15 +274,22 @@ function Order() {
     // Fire DB saves non-blocking using currentRow captured inside setState
     // (avoids stale closure reading the pre-update orderRows)
     if (field === 'par') {
+      // NOTE: a Supabase query only runs when it is awaited or .then()'d. Without the .then() below the update is never sent.
       supabase.auth.getSession().then(({ data: { session } }) => {
-        if (currentRow?.id) supabase.from('inventory_items').update({ par: parseFloat(val) || 0 }).eq('id', currentRow.id).eq('user_id', session.user.id)
+        if (currentRow?.id) {
+          supabase.from('inventory_items').update({ par: parseFloat(val) || 0 }).eq('id', currentRow.id).eq('user_id', ownerId || session.user.id)
+            .then(({ error }) => { if (error) console.error('par save failed:', error) })
+        }
       })
     }
     if (draftOrder && currentRow?.line_id) {
       const updateData = {}
       if (field === 'on_hand_count') updateData.shelf_count = parseFloat(val) || 0
       if (field === 'par') updateData.par = parseFloat(val) || 0
-      if (Object.keys(updateData).length) supabase.from('order_lines').update(updateData).eq('id', currentRow.line_id)
+      if (Object.keys(updateData).length) {
+        supabase.from('order_lines').update(updateData).eq('id', currentRow.line_id)
+          .then(({ error }) => { if (error) console.error('draft line save failed:', error) })
+      }
     }
   }
 
