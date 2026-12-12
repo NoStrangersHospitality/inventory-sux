@@ -65,6 +65,12 @@ const EditForm = ({ form, setForm, saving, isMobile, onSave, onCancel }) => {
           <label style={labelStyle}>Unit Cost ($)</label>
           <input style={inputStyle} type="number" step="0.01" placeholder="0.00" value={form.unit_cost} onChange={e => setForm(f => ({ ...f, unit_cost: e.target.value }))} />
         </div>
+        {form.item_type !== 'case' && (
+          <div>
+            <label style={labelStyle}>{form.unit || 'Units'} per Case</label>
+            <input style={inputStyle} type="number" min="0" step="any" placeholder="6, 12..." value={form.units_per_case} onChange={e => setForm(f => ({ ...f, units_per_case: e.target.value }))} />
+          </div>
+        )}
         <div>
           <label style={labelStyle}>Par</label>
           <input style={inputStyle} type="number" step="0.01" placeholder="0" value={form.par} onChange={e => setForm(f => ({ ...f, par: e.target.value }))} />
@@ -108,7 +114,7 @@ export default function BOHInventoryDatabase() {
   const [form, setForm] = useState({
     name: '', category: 'proteins', item_type: 'weight',
     on_hand: '', unit: 'lb', unit_cost: '', par: '',
-    on_menu: false, notes: '', item_number: ''
+    on_menu: false, notes: '', item_number: '', units_per_case: ''
   })
   const router = useRouter()
   const { ownerId } = useRole()
@@ -154,13 +160,13 @@ export default function BOHInventoryDatabase() {
   const totalValue = catItems.reduce((sum, i) => sum + (i.on_hand * i.unit_cost), 0)
 
   const openAddForm = () => {
-    setForm({ name: '', category: activeCategory, item_type: 'weight', on_hand: '', unit: 'lb', unit_cost: '', par: '', on_menu: false, notes: '', item_number: '' })
+    setForm({ name: '', category: activeCategory, item_type: 'weight', on_hand: '', unit: 'lb', unit_cost: '', par: '', on_menu: false, notes: '', item_number: '', units_per_case: '' })
     setEditingId(null)
     setShowAddForm(true)
   }
 
   const openEditForm = (item) => {
-    setForm({ name: item.name, category: item.category, item_type: item.item_type || 'weight', on_hand: item.on_hand, unit: item.unit || 'lb', unit_cost: item.unit_cost, par: item.par, on_menu: item.on_menu || false, notes: item.notes || '', item_number: item.item_number || '' })
+    setForm({ name: item.name, category: item.category, item_type: item.item_type || 'weight', on_hand: item.on_hand, unit: item.unit || 'lb', unit_cost: item.unit_cost, par: item.par, on_menu: item.on_menu || false, notes: item.notes || '', item_number: item.item_number || '', units_per_case: item.units_per_case || '' })
     setEditingId(item.id)
     setShowAddForm(false)
   }
@@ -176,6 +182,7 @@ export default function BOHInventoryDatabase() {
       name: form.name, category: form.category, item_type: form.item_type,
       on_hand: parseFloat(form.on_hand) || 0, unit: form.unit,
       unit_cost: parseFloat(form.unit_cost) || 0, par: parseFloat(form.par) || 0,
+      units_per_case: form.item_type === 'case' ? null : parseFloat(form.units_per_case) > 0 ? parseFloat(form.units_per_case) : null,
       on_menu: form.on_menu, notes: form.notes,
       item_number: form.item_number || null, area: 'boh', user_id: ownerIdToUse
     }

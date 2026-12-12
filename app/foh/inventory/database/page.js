@@ -68,6 +68,12 @@ const EditForm = ({ form, setForm, saving, isMobile, distributors, onSave, onCan
           <label style={labelStyle}>Unit Cost ($)</label>
           <input style={inputStyle} type="number" step="0.01" placeholder="0.00" value={form.unit_cost} onChange={e => setForm(f => ({ ...f, unit_cost: e.target.value }))} />
         </div>
+        {!['keg', 'case'].includes(form.item_type) && (
+          <div>
+            <label style={labelStyle}>{['liquor', 'wine'].includes(form.category) ? 'Bottles per Case' : 'Units per Case'}</label>
+            <input style={inputStyle} type="number" min="0" step="any" placeholder="6, 12..." value={form.units_per_case} onChange={e => setForm(f => ({ ...f, units_per_case: e.target.value }))} />
+          </div>
+        )}
         <div>
           <label style={labelStyle}>Par</label>
           <input style={inputStyle} type="number" step="0.1" placeholder="0" value={form.par} onChange={e => setForm(f => ({ ...f, par: e.target.value }))} />
@@ -118,7 +124,7 @@ export default function FOHInventoryDatabase() {
   const [form, setForm] = useState({
     name: '', category: 'liquor', item_type: 'bottle',
     on_hand: '', unit: '', unit_cost: '', par: '',
-    on_menu: false, distributor_id: '', notes: '', wine_type: '', item_number: ''
+    on_menu: false, distributor_id: '', notes: '', wine_type: '', item_number: '', units_per_case: ''
   })
   const router = useRouter()
 
@@ -158,13 +164,13 @@ export default function FOHInventoryDatabase() {
   const totalValue = catItems.reduce((sum, i) => sum + (i.on_hand * i.unit_cost), 0)
 
   const openAddForm = () => {
-    setForm({ name: '', category: activeCategory, item_type: ITEM_TYPES[activeCategory][0], on_hand: '', unit: '', unit_cost: '', par: '', on_menu: false, distributor_id: '', notes: '', wine_type: '', item_number: '' })
+    setForm({ name: '', category: activeCategory, item_type: ITEM_TYPES[activeCategory][0], on_hand: '', unit: '', unit_cost: '', par: '', on_menu: false, distributor_id: '', notes: '', wine_type: '', item_number: '', units_per_case: '' })
     setEditingId(null)
     setShowAddForm(true)
   }
 
   const openEditForm = (item) => {
-    setForm({ name: item.name, category: item.category, item_type: item.item_type || 'bottle', on_hand: item.on_hand, unit: item.unit || '', unit_cost: item.unit_cost, par: item.par, on_menu: item.on_menu || false, distributor_id: item.distributor_id || '', notes: item.notes || '', wine_type: item.wine_type || '', item_number: item.item_number || '' })
+    setForm({ name: item.name, category: item.category, item_type: item.item_type || 'bottle', on_hand: item.on_hand, unit: item.unit || '', unit_cost: item.unit_cost, par: item.par, on_menu: item.on_menu || false, distributor_id: item.distributor_id || '', notes: item.notes || '', wine_type: item.wine_type || '', item_number: item.item_number || '', units_per_case: item.units_per_case || '' })
     setEditingId(item.id)
     setShowAddForm(false)
   }
@@ -179,6 +185,7 @@ export default function FOHInventoryDatabase() {
       name: form.name, category: form.category, item_type: form.item_type,
       on_hand: parseFloat(form.on_hand) || 0, unit: form.unit,
       unit_cost: parseFloat(form.unit_cost) || 0, par: parseFloat(form.par) || 0,
+      units_per_case: ['keg', 'case'].includes(form.item_type) ? null : parseFloat(form.units_per_case) > 0 ? parseFloat(form.units_per_case) : null,
       on_menu: form.on_menu, distributor_id: form.distributor_id || null,
       notes: form.notes, wine_type: form.wine_type || null,
       item_number: form.item_number || null, area: 'foh', user_id: session.user.id
