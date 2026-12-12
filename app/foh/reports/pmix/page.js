@@ -175,8 +175,11 @@ export default function PmixImport() {
 
             <div style={{ ...card, padding: pad }}>
               <div style={cardTitle}>Choose your product mix export (.csv)</div>
-              <input type="file" accept=".csv,text/csv" onChange={chooseFile} style={{ fontSize: '13px', color: '#555', maxWidth: '100%' }} />
-              {file && <div style={{ fontSize: '12px', color: '#999', marginTop: '8px' }}>{file.name}</div>}
+              <label style={{ display: isMobile ? 'block' : 'inline-block', position: 'relative', background: '#F5B800', color: '#000', padding: '12px 24px', borderRadius: '8px', fontSize: '13px', fontWeight: '700', textAlign: 'center', cursor: 'pointer' }}>
+                {file ? 'Choose a Different File' : '↑ Choose CSV File'}
+                <input type="file" accept=".csv,text/csv" onChange={chooseFile} style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0 }} />
+              </label>
+              {file && <div style={{ fontSize: '12px', color: '#555', marginTop: '8px', wordBreak: 'break-all' }}>Selected: {file.name}</div>}
             </div>
 
             {file && (
