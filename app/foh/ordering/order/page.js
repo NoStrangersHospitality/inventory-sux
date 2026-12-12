@@ -71,6 +71,27 @@ function Order() {
     return [item.unit || 'bottle']
   }
 
+  // Par, on hand and "suggested" are all in counting units. These convert to cases.
+  const countsBelowCase = (item) => !['case', 'keg'].includes(item.item_type) && (item.unit || '').toLowerCase() !== 'case'
+  const packSize = (item) => countsBelowCase(item) ? (parseFloat(item.units_per_case) || 0) : 0
+  const qtyInUnit = (item, unit) => (unit === 'case' && packSize(item) > 0) ? Math.ceil(item.suggested / packSize(item)) : item.suggested
+  const recapRow = (item) => {
+    let unit = getDefaultUnit(item)
+    // No pack size yet: order in counting units rather than guess at cases
+    if (unit === 'case' && countsBelowCase(item) && !packSize(item)) unit = item.unit || 'bottle'
+    const qty = qtyInUnit(item, unit)
+    return { ...item, overrideQty: qty, finalQty: qty, orderUnit: unit }
+  }
+  const caseNote = (row) => {
+    if (row.orderUnit !== 'case' || !countsBelowCase(row)) return null
+    const size = packSize(row)
+    return (
+      <div style={{ fontSize: '11px', fontWeight: '400', color: size ? '#aaa' : '#E24B4A' }}>
+        {size ? `= ${Number(((parseFloat(row.finalQty) || 0) * size).toFixed(2))} ${row.unit || 'units'}` : 'No case size set, check qty'}
+      </div>
+    )
+  }
+
   const getItemHistory = (itemId) => orderHistory[itemId] || []
 
   const getItemHistoryAvg = (itemId) => {
@@ -202,10 +223,7 @@ function Order() {
             const rd = {}
             Object.keys(byDist).forEach(dn => {
               const needed = byDist[dn].filter(r => r.suggested > 0)
-              if (needed.length) rd[dn] = needed.map(r => ({
-                ...r, overrideQty: r.suggested, finalQty: r.suggested,
-                orderUnit: r.category === 'wine' ? 'case' : r.category === 'liquor' ? 'bottle' : r.unit || 'bottle'
-              }))
+              if (needed.length) rd[dn] = needed.map(recapRow)
             })
             if (Object.keys(rd).length === 0) {
               alert('All items on this order are now at or above par — nothing left to order.')
@@ -394,7 +412,7 @@ function Order() {
     const rd = {}
     Object.keys(orderRows).forEach(dn => {
       const needed = orderRows[dn].filter(r => r.suggested > 0)
-      if (needed.length) rd[dn] = needed.map(r => ({ ...r, overrideQty: r.suggested, finalQty: r.suggested, orderUnit: getDefaultUnit(r) }))
+      if (needed.length) rd[dn] = needed.map(recapRow)
     })
     if (!Object.keys(rd).length) { alert('No items need ordering.'); return }
     setRecapRows(rd)
@@ -415,7 +433,8 @@ function Order() {
     setRecapRows(prev => {
       const next = { ...prev }
       const rows = [...next[distName]]
-      rows[idx] = { ...rows[idx], orderUnit: unit }
+      const qty = qtyInUnit(rows[idx], unit)
+      rows[idx] = { ...rows[idx], orderUnit: unit, overrideQty: qty, finalQty: qty }
       next[distName] = rows
       return next
     })
@@ -888,7 +907,7 @@ function Order() {
                                 )}
                               </div>
                             </div>
-                            <div style={{ marginTop: '8px', fontSize: '13px', fontWeight: '700', color: '#3B6D11', textAlign: 'right' }}>Final: {row.finalQty} {row.orderUnit}</div>
+                            <div style={{ marginTop: '8px', fontSize: '13px', fontWeight: '700', color: '#3B6D11', textAlign: 'right' }}>Final: {row.finalQty} {row.orderUnit}{caseNote(row)}</div>
                           </div>
                         )
                       })
@@ -924,6 +943,7 @@ function Order() {
                                 </td>
                                 <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: '600', color: '#3B6D11', fontSize: '13px' }}>
                                   {row.finalQty} <span style={{ fontSize: '11px', color: '#aaa', fontWeight: '400' }}>{row.orderUnit}</span>
+                                  {caseNote(row)}
                                 </td>
                               </tr>
                             )
