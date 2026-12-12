@@ -83,6 +83,24 @@ export default function FOHReports() {
     }
   }
 
+  // Supabase returns at most 1000 rows per request, so read in pages
+  const fetchAll = async (buildQuery) => {
+    const rows = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await buildQuery().order('id').range(from, from + 999)
+      if (error) throw error
+      rows.push(...data)
+      if (data.length < 1000) return rows
+    }
+  }
+
+  // When a count happened. A backdated or imported count falls back to the end of its count date.
+  const countTime = (s) => {
+    const submitted = s.submitted_at ? new Date(s.submitted_at) : null
+    const sameDay = submitted && Math.abs(submitted - new Date(s.count_date + 'T12:00:00')) < 36 * 60 * 60 * 1000
+    return (sameDay ? submitted : new Date(s.count_date + 'T23:59:59')).toISOString()
+  }
+
   const runReport = async () => {
     if (!sessionA || !sessionB) return
     setRunningReport(true)
@@ -92,23 +110,37 @@ export default function FOHReports() {
     const sessB = sessions.find(s => s.id === sessionB)
     const [later, earlier] = new Date(sessA.count_date) > new Date(sessB.count_date) ? [sessA, sessB] : [sessB, sessA]
 
-    const [{ data: laterLines }, { data: earlierLines }] = await Promise.all([
-      supabase.from('count_lines').select('inventory_item_id, item_name, category, quantity, unit_cost, par').eq('session_id', later.id),
-      supabase.from('count_lines').select('inventory_item_id, quantity').eq('session_id', earlier.id),
-    ])
+    let laterLines, earlierLines, receipts
+    try {
+      [laterLines, earlierLines, receipts] = await Promise.all([
+        fetchAll(() => supabase.from('count_lines').select('inventory_item_id, item_name, category, quantity, unit_cost, par').eq('session_id', later.id)),
+        fetchAll(() => supabase.from('count_lines').select('inventory_item_id, quantity').eq('session_id', earlier.id)),
+        // Deliveries confirmed between the two counts (reopened ones net out as negatives)
+        fetchAll(() => supabase.from('inventory_history').select('inventory_item_id, quantity_change')
+          .eq('area', 'foh').in('event_type', ['receiving', 'receiving_reversal'])
+          .gt('created_at', countTime(earlier)).lte('created_at', countTime(later))),
+      ])
+    } catch (error) {
+      console.error('runReport error:', error)
+      alert('Could not run the report: ' + error.message)
+      setRunningReport(false)
+      return
+    }
 
     const { data: invoices } = await supabase.from('invoices').select('*, invoice_lines(*)')
       .eq('user_id', userId).eq('area', 'foh').eq('status', 'confirmed')
       .gte('invoice_date', earlier.count_date).lte('invoice_date', later.count_date)
 
-    const invoiceReceived = {}
+    // Invoices only supply the dollar total; quantities come from receiving
     let totalInvoiced = 0
     invoices?.forEach(inv => {
       inv.invoice_lines?.forEach(line => {
-        if (!invoiceReceived[line.matched_item_id]) invoiceReceived[line.matched_item_id] = 0
-        invoiceReceived[line.matched_item_id] += parseFloat(line.qty) || 0
         totalInvoiced += parseFloat(line.total_cost) || 0
       })
+    })
+    const receivedTotals = {}
+    receipts.forEach(r => {
+      receivedTotals[r.inventory_item_id] = (receivedTotals[r.inventory_item_id] || 0) + (parseFloat(r.quantity_change) || 0)
     })
     setInvoiceTotal(totalInvoiced)
 
@@ -127,7 +159,7 @@ export default function FOHReports() {
     const report = Object.entries(laterTotals).map(([id, data]) => {
       const openingQty = earlierTotals[id] || 0
       const closingQty = data.qty
-      const received = invoiceReceived[id] || 0
+      const received = receivedTotals[id] || 0
       const usage = openingQty + received - closingQty
       const variance = closingQty - openingQty
       const usageCost = usage * data.unit_cost
