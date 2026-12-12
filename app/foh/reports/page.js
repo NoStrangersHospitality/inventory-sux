@@ -237,11 +237,16 @@ export default function FOHReports() {
             <h1 style={{ fontSize: isMobile ? '18px' : '20px', fontWeight: '500', color: '#000' }}>FOH Reports</h1>
             {!isMobile && <p style={{ color: '#999', fontSize: '13px', marginTop: '4px' }}>Variance, usage, and inventory trends across count periods.</p>}
           </div>
-          {varianceReport.length > 0 && (
-            <button onClick={exportCSV} style={{ background: '#fff', color: '#555', border: '1px solid #e8e8e8', padding: '8px 12px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer', flexShrink: 0 }}>
-              ↓ Export
+          <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
+            <button onClick={() => router.push('/foh/reports/pmix')} style={{ background: '#fff', color: '#555', border: '1px solid #e8e8e8', padding: '8px 12px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer', flexShrink: 0 }}>
+              ↑ PMIX
             </button>
-          )}
+            {varianceReport.length > 0 && (
+              <button onClick={exportCSV} style={{ background: '#fff', color: '#555', border: '1px solid #e8e8e8', padding: '8px 12px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer', flexShrink: 0 }}>
+                ↓ Export
+              </button>
+            )}
+          </div>
         </div>
 
         {sessions.length < 2 ? (
