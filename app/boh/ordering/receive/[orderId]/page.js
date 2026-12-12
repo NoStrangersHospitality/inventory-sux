@@ -34,11 +34,26 @@ export default function BOHReceiveOrder() {
     ])
     if (!orderData) { router.push('/boh/ordering'); return }
     setOrder(orderData)
+    // Pack sizes, so a case line can be converted into counting units
+    const lineItemIds = [...new Set((lineData || []).map(l => l.item_id).filter(Boolean))]
+    const packMap = {}
+    if (lineItemIds.length > 0) {
+      const { data: packItems } = await supabase.from('inventory_items').select('id, item_type, unit, units_per_case').in('id', lineItemIds)
+      ;(packItems || []).forEach(i => { packMap[i.id] = i })
+    }
+
     setLines((lineData || []).map(l => {
+      const item = packMap[l.item_id]
+      // Only convert when ordered by the case but counted in something smaller
+      const usesPack = !!item && (l.unit || '').toLowerCase() === 'case'
+        && !['case', 'keg'].includes(item.item_type) && (item.unit || '').toLowerCase() !== 'case'
       const resolved = ['received', 'short', 'missing'].includes(l.receiving_status)
       return {
         ...l,
         resolved,
+        usesPack,
+        item_pack: item?.units_per_case ?? '',
+        pack: resolved ? (l.units_per_case ?? '') : (item?.units_per_case ?? ''),
         received: resolved ? l.receiving_status !== 'missing' : true,
         received_qty: resolved ? (l.received_qty ?? 0) : l.final_qty
       }
@@ -62,7 +77,7 @@ export default function BOHReceiveOrder() {
 
   useEffect(() => {
     const init = async () => {
-      console.log('[InventorySux] BOH receive page build 0823c loaded')
+      console.log('[InventorySux] BOH receive page build 1212a loaded')
       const { data: { session } } = await supabase.auth.getSession()
       if (!session) { router.push('/auth/login'); return }
       const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single()
@@ -79,6 +94,10 @@ export default function BOHReceiveOrder() {
 
   const updateQty = (id, qty) => {
     setLines(prev => prev.map(l => (l.id === id && !l.resolved) ? { ...l, received_qty: qty } : l))
+  }
+
+  const updatePack = (id, pack) => {
+    setLines(prev => prev.map(l => (l.id === id && !l.resolved) ? { ...l, pack } : l))
   }
 
   // mode: 'all' = receive every open line at full ordered qty
@@ -100,6 +119,13 @@ export default function BOHReceiveOrder() {
 
     if (toProcess.length === 0) { setSubmitting(null); return }
 
+    const noPack = toProcess.filter(l => l.usesPack && l.received && parseFloat(l.received_qty) > 0 && !(parseFloat(l.pack) > 0))
+    if (noPack.length > 0) {
+      alert('Enter how many come in a case for:\n\n' + noPack.map(l => l.item_name).join('\n'))
+      setSubmitting(null)
+      return
+    }
+
     const itemIds = [...new Set(toProcess.filter(l => l.received && parseFloat(l.received_qty) > 0 && l.item_id).map(l => l.item_id))]
     let itemsMap = {}
     if (itemIds.length > 0) {
@@ -111,20 +137,29 @@ export default function BOHReceiveOrder() {
       const qty = parseFloat(line.received_qty) || 0
       const lineStatus = !line.received ? 'missing' : qty < parseFloat(line.final_qty) ? 'short' : 'received'
 
-      await supabase.from('order_lines').update({
+      const pack = line.usesPack && line.received && qty > 0 ? parseFloat(line.pack) : null
+      const added = qty * (pack || 1) // counting units, e.g. 2 cases of 6 = 12 bottles
+
+      const { error: lineError } = await supabase.from('order_lines').update({
         received_qty: qty,
-        receiving_status: lineStatus
+        receiving_status: lineStatus,
+        units_per_case: pack
       }).eq('id', line.id)
+      if (lineError) {
+        alert(`Could not save ${line.item_name}: ${lineError.message}`)
+        window.location.reload()
+        return
+      }
 
       if (line.received && qty > 0 && line.item_id && itemsMap[line.item_id]) {
         const item = itemsMap[line.item_id]
         const before = parseFloat(item.on_hand) || 0
-        const after = before + qty
-        await supabase.from('inventory_items').update({ on_hand: after }).eq('id', item.id)
+        const after = before + added
+        await supabase.from('inventory_items').update({ on_hand: after, ...(pack ? { units_per_case: pack } : {}) }).eq('id', item.id)
         await supabase.from('inventory_history').insert({
           user_id: session.user.id, inventory_item_id: item.id, item_name: item.name,
           category: item.category, area: order.area || 'boh', event_type: 'receiving', event_id: order.id,
-          quantity_before: before, quantity_change: qty, quantity_after: after,
+          quantity_before: before, quantity_change: added, quantity_after: after,
           unit_cost_at_time: item.unit_cost || 0, total_value_at_time: after * (item.unit_cost || 0)
         })
         itemsMap[item.id] = { ...item, on_hand: after }
@@ -134,7 +169,7 @@ export default function BOHReceiveOrder() {
     const processedById = {}
     toProcess.forEach(l => { processedById[l.id] = l })
     const newLines = lines.map(l => processedById[l.id]
-      ? { ...l, resolved: true, received: processedById[l.id].received, received_qty: parseFloat(processedById[l.id].received_qty) || 0 }
+      ? { ...l, resolved: true, received: processedById[l.id].received, received_qty: parseFloat(processedById[l.id].received_qty) || 0, units_per_case: processedById[l.id].usesPack && processedById[l.id].received && parseFloat(processedById[l.id].received_qty) > 0 ? parseFloat(processedById[l.id].pack) : null }
       : l)
     setLines(newLines)
 
@@ -191,17 +226,18 @@ export default function BOHReceiveOrder() {
         const item = itemsMap[line.item_id]
         const before = parseFloat(item.on_hand) || 0
         const qty = parseFloat(line.received_qty) || 0
-        const after = before - qty
+        const removed = qty * (parseFloat(line.units_per_case) || 1)
+        const after = before - removed
         await supabase.from('inventory_items').update({ on_hand: after }).eq('id', item.id)
         await supabase.from('inventory_history').insert({
           user_id: session.user.id, inventory_item_id: item.id, item_name: item.name,
           category: item.category, area: order.area || 'boh', event_type: 'receiving_reversal', event_id: order.id,
-          quantity_before: before, quantity_change: -qty, quantity_after: after,
+          quantity_before: before, quantity_change: -removed, quantity_after: after,
           unit_cost_at_time: item.unit_cost || 0, total_value_at_time: after * (item.unit_cost || 0)
         })
         itemsMap[item.id] = { ...item, on_hand: after }
       }
-      await supabase.from('order_lines').update({ receiving_status: null, received_qty: null }).eq('id', line.id)
+      await supabase.from('order_lines').update({ receiving_status: null, received_qty: null, units_per_case: null }).eq('id', line.id)
     }
 
     const { data: updatedRec } = await supabase.from('order_receiving').update({
@@ -210,10 +246,25 @@ export default function BOHReceiveOrder() {
     setReceiving(prev => ({ ...prev, [distName]: updatedRec }))
 
     setLines(prev => prev.map(l => (l.distributor_name || 'Unassigned') === distName
-      ? { ...l, resolved: false, received: true, received_qty: l.final_qty }
+      ? { ...l, resolved: false, received: true, received_qty: l.final_qty, pack: l.units_per_case || l.item_pack, units_per_case: null }
       : l))
 
     await supabase.from('orders').update({ receiving_status: 'pending', received_at: null }).eq('id', order.id)
+  }
+
+  const renderPack = (line) => {
+    if (!line.usesPack || !line.received || (line.resolved && !line.units_per_case)) return null
+    const total = (parseFloat(line.received_qty) || 0) * (parseFloat(line.pack) || 0)
+    const missing = !(parseFloat(line.pack) > 0)
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'flex-start' : 'flex-end', gap: '6px', marginTop: '6px', paddingLeft: isMobile ? '30px' : 0, fontSize: '12px', color: '#777', whiteSpace: 'nowrap' }}>
+        ×
+        <input type="number" min="0" step="any" aria-label="Units per case" placeholder="?" value={line.pack}
+          onChange={e => updatePack(line.id, e.target.value)} disabled={line.resolved}
+          style={{ width: '56px', background: '#fafafa', border: `1px solid ${missing ? '#E24B4A' : '#e8e8e8'}`, borderRadius: '6px', padding: '4px 6px', fontSize: isMobile ? '16px' : '13px', color: '#000', textAlign: 'center' }} />
+        per case{!missing && <strong style={{ color: '#000' }}>= {Number(total.toFixed(2))}</strong>}
+      </div>
+    )
   }
 
   const grouped = lines.reduce((acc, line) => {
@@ -252,7 +303,7 @@ export default function BOHReceiveOrder() {
       <div style={{ padding: isMobile ? '16px' : '28px 24px', maxWidth: '900px', margin: '0 auto' }}>
 
         <div style={{ marginBottom: '16px' }}>
-          <h1 style={{ fontSize: isMobile ? '17px' : '20px', fontWeight: '500', color: '#000' }}>Confirm BOH Delivery <span style={{ fontSize: '10px', color: '#ccc', fontWeight: '400' }}>build 0823c</span></h1>
+          <h1 style={{ fontSize: isMobile ? '17px' : '20px', fontWeight: '500', color: '#000' }}>Confirm BOH Delivery <span style={{ fontSize: '10px', color: '#ccc', fontWeight: '400' }}>build 1212a</span></h1>
           <p style={{ color: '#999', fontSize: '13px', marginTop: '4px' }}>
             {order?.submitted_at ? new Date(order.submitted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '--'}
             {' · '}{lines.length} items · {confirmedDistributors}/{totalDistributors} vendors confirmed
@@ -321,6 +372,7 @@ export default function BOHReceiveOrder() {
                             style={{ flex: 1, background: parseFloat(line.received_qty) < parseFloat(line.final_qty) ? '#FAEEDA' : '#fffbe6', border: `1px solid ${parseFloat(line.received_qty) < parseFloat(line.final_qty) ? '#f0c080' : '#F5B800'}`, borderRadius: '8px', padding: '8px 12px', fontSize: '16px', color: '#000', fontWeight: '600' }} />
                         </div>
                       )}
+                      {renderPack(line)}
                       {!line.received && !line.resolved && <div style={{ paddingLeft: '30px', fontSize: '12px', color: '#aaa', fontWeight: '500' }}>Not yet delivered — stays open</div>}
                     </div>
                   ))
@@ -349,6 +401,7 @@ export default function BOHReceiveOrder() {
                             ) : !line.resolved ? (
                               <span style={{ fontSize: '12px', color: '#aaa', fontWeight: '500' }}>Not yet</span>
                             ) : null}
+                            {renderPack(line)}
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'left' }}>
                             {line.resolved && (
