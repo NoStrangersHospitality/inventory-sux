@@ -74,6 +74,18 @@ const EditForm = ({ form, setForm, saving, isMobile, distributors, onSave, onCan
             <input style={inputStyle} type="number" min="0" step="any" placeholder="6, 12..." value={form.units_per_case} onChange={e => setForm(f => ({ ...f, units_per_case: e.target.value }))} />
           </div>
         )}
+        {(['liquor', 'wine', 'misc'].includes(form.category) || form.item_type === 'keg') && (
+          <div>
+            <label style={labelStyle}>{form.item_type === 'keg' ? 'Keg Size (oz)' : 'Bottle Size (oz)'}</label>
+            <input style={inputStyle} type="number" min="0" step="any" placeholder={form.item_type === 'keg' ? '1984' : '25.4'} value={form.bottle_size_oz} onChange={e => setForm(f => ({ ...f, bottle_size_oz: e.target.value }))} />
+            <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginTop: '6px' }}>
+              {(form.item_type === 'keg' ? [['1/2 bbl', 1984], ['1/4 bbl', 992], ['1/6 bbl', 661]] : [['375 ml', 12.7], ['750 ml', 25.4], ['1 L', 33.8], ['1.75 L', 59.2]]).map(([label, oz]) => (
+                <button key={label} type="button" onClick={() => setForm(f => ({ ...f, bottle_size_oz: oz }))}
+                  style={{ background: '#fff', color: '#555', border: '1px solid #e8e8e8', borderRadius: '20px', padding: '4px 10px', fontSize: '11px', cursor: 'pointer' }}>{label}</button>
+              ))}
+            </div>
+          </div>
+        )}
         <div>
           <label style={labelStyle}>Par</label>
           <input style={inputStyle} type="number" step="0.1" placeholder="0" value={form.par} onChange={e => setForm(f => ({ ...f, par: e.target.value }))} />
@@ -124,7 +136,7 @@ export default function FOHInventoryDatabase() {
   const [form, setForm] = useState({
     name: '', category: 'liquor', item_type: 'bottle',
     on_hand: '', unit: '', unit_cost: '', par: '',
-    on_menu: false, distributor_id: '', notes: '', wine_type: '', item_number: '', units_per_case: ''
+    on_menu: false, distributor_id: '', notes: '', wine_type: '', item_number: '', units_per_case: '', bottle_size_oz: ''
   })
   const router = useRouter()
 
@@ -164,13 +176,13 @@ export default function FOHInventoryDatabase() {
   const totalValue = catItems.reduce((sum, i) => sum + (i.on_hand * i.unit_cost), 0)
 
   const openAddForm = () => {
-    setForm({ name: '', category: activeCategory, item_type: ITEM_TYPES[activeCategory][0], on_hand: '', unit: '', unit_cost: '', par: '', on_menu: false, distributor_id: '', notes: '', wine_type: '', item_number: '', units_per_case: '' })
+    setForm({ name: '', category: activeCategory, item_type: ITEM_TYPES[activeCategory][0], on_hand: '', unit: '', unit_cost: '', par: '', on_menu: false, distributor_id: '', notes: '', wine_type: '', item_number: '', units_per_case: '', bottle_size_oz: '' })
     setEditingId(null)
     setShowAddForm(true)
   }
 
   const openEditForm = (item) => {
-    setForm({ name: item.name, category: item.category, item_type: item.item_type || 'bottle', on_hand: item.on_hand, unit: item.unit || '', unit_cost: item.unit_cost, par: item.par, on_menu: item.on_menu || false, distributor_id: item.distributor_id || '', notes: item.notes || '', wine_type: item.wine_type || '', item_number: item.item_number || '', units_per_case: item.units_per_case || '' })
+    setForm({ name: item.name, category: item.category, item_type: item.item_type || 'bottle', on_hand: item.on_hand, unit: item.unit || '', unit_cost: item.unit_cost, par: item.par, on_menu: item.on_menu || false, distributor_id: item.distributor_id || '', notes: item.notes || '', wine_type: item.wine_type || '', item_number: item.item_number || '', units_per_case: item.units_per_case || '', bottle_size_oz: item.bottle_size_oz || '' })
     setEditingId(item.id)
     setShowAddForm(false)
   }
@@ -188,7 +200,8 @@ export default function FOHInventoryDatabase() {
       units_per_case: ['keg', 'case'].includes(form.item_type) ? null : parseFloat(form.units_per_case) > 0 ? parseFloat(form.units_per_case) : null,
       on_menu: form.on_menu, distributor_id: form.distributor_id || null,
       notes: form.notes, wine_type: form.wine_type || null,
-      item_number: form.item_number || null, area: 'foh', user_id: session.user.id
+      item_number: form.item_number || null, area: 'foh', user_id: session.user.id,
+      ...(parseFloat(form.bottle_size_oz) > 0 ? { bottle_size_oz: parseFloat(form.bottle_size_oz) } : {})
     }
     if (editingId) {
       await supabase.from('inventory_items').update(payload).eq('id', editingId)
