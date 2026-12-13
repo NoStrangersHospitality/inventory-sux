@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import { useRole } from '@/hooks/useRole'
-import { useStockAlerts, StockAlertRow } from '@/components/StockAlerts'
+import { useStockAlerts, stockSummary } from '@/components/StockAlerts'
 
 export default function Dashboard() {
   const [profile, setProfile] = useState(null)
@@ -159,16 +159,10 @@ export default function Dashboard() {
             {notifOpen && (
               <div style={{ position: 'absolute', right: 0, top: '42px', background: '#fff', border: '1px solid #e8e8e8', borderRadius: '12px', boxShadow: '0 4px 24px rgba(0,0,0,0.12)', width: isMobile ? '300px' : '340px', zIndex: 100, overflow: 'hidden' }}>
                 {stock.alerts.length > 0 && (
-                  <div style={{ borderBottom: '1px solid #f0f0f0' }}>
-                    <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0', fontSize: '13px', fontWeight: '600', color: '#000' }}>Low Stock ({stock.alerts.length})</div>
-                    <div>
-                      {stock.alerts.slice(0, 4).map(a => (
-                        <StockAlertRow key={a.id} alert={a} onClick={() => { setNotifOpen(false); router.push('/foh/ordering') }} />
-                      ))}
-                    </div>
-                    {stock.alerts.length > 4 && (
-                      <div style={{ padding: '8px 16px', fontSize: '11px', color: '#aaa' }}>{stock.alerts.length - 4} more in all notifications</div>
-                    )}
+                  <div onClick={() => { setNotifOpen(false); router.push('/notifications?tab=stock') }}
+                    style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <span style={{ fontSize: '13px', fontWeight: '600', color: '#000' }}>📦 {stockSummary(stock.alerts)}</span>
+                    <span style={{ fontSize: '14px', color: '#F5B800', fontWeight: '700' }}>→</span>
                   </div>
                 )}
                 <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -177,7 +171,7 @@ export default function Dashboard() {
                     <button onClick={markAllRead} style={{ background: 'none', border: 'none', fontSize: '11px', color: '#aaa', cursor: 'pointer' }}>Mark all read</button>
                   )}
                 </div>
-                <div style={{ maxHeight: stock.alerts.length ? '200px' : '360px', overflowY: 'auto' }}>
+                <div style={{ maxHeight: '360px', overflowY: 'auto' }}>
                   {replies.length === 0 ? (
                     <div style={{ padding: '32px', textAlign: 'center', color: '#ccc', fontSize: '13px' }}>
                       No replies yet. Distributor replies to your orders will appear here.

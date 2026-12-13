@@ -62,23 +62,47 @@ export function useStockAlerts(supabase, ownerId) {
 
 const amount = (n) => Number(n.toFixed(2))
 
-function describe(a) {
-  const parts = []
-  if (a.level === 'out') parts.push('Out')
-  else parts.push(`${a.estimated ? 'About ' : ''}${amount(a.left)} ${a.unit} left${a.par > 0 ? `, par ${amount(a.par)}` : ''}`)
-  if (a.level !== 'out' && a.daysLeft !== null && a.daysLeft <= 14) parts.push(a.daysLeft < 1 ? 'under a day of sales' : `about ${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} of sales`)
-  return parts.join(' · ')
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+// One line for the bell
+export function stockSummary(alerts) {
+  const out = alerts.filter(a => a.level === 'out').length
+  const soon = alerts.filter(a => a.level === 'soon').length
+  if (soon === alerts.length) return `${plural(alerts.length, 'item')} running low`
+  return `${plural(alerts.length, 'item')} low${out ? `, ${out} out` : ''}`
 }
 
-export function StockAlertRow({ alert, onClick }) {
-  const color = alert.onOrder ? '#999' : alert.level === 'out' ? '#E24B4A' : alert.level === 'below' ? '#b35c00' : '#555'
-  return (
-    <div onClick={onClick} style={{ padding: '10px 16px', borderBottom: '1px solid #f5f5f5', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-      <div>
-        <div style={{ fontSize: '13px', fontWeight: '500', color: '#000' }}>{alert.name}</div>
-        <div style={{ fontSize: '12px', color }}>{describe(alert)}</div>
+const GROUPS = [
+  { level: 'out', label: 'Out', color: '#E24B4A' },
+  { level: 'below', label: 'Below Par', color: '#b35c00' },
+  { level: 'soon', label: 'Running Low', color: '#555' },
+]
+
+function detail(a) {
+  const about = a.estimated ? '~' : ''
+  if (a.level === 'out') return a.par > 0 ? `par ${amount(a.par)}` : ''
+  if (a.level === 'below') return `${about}${amount(a.left)} of ${amount(a.par)}`
+  return a.daysLeft < 1 ? 'under a day' : plural(a.daysLeft, 'day')
+}
+
+// Alerts grouped by how urgent they are, one line each
+export function StockAlertList({ alerts, onSelect }) {
+  return GROUPS.map(group => {
+    const items = alerts.filter(a => a.level === group.level)
+    if (!items.length) return null
+    return (
+      <div key={group.level} style={{ background: '#fff', border: '1px solid #e8e8e8', borderRadius: '12px', overflow: 'hidden', marginBottom: '10px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', background: '#fafafa', borderBottom: '1px solid #f0f0f0', fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px', color: group.color }}>
+          <span>{group.label}</span><span>{items.length}</span>
+        </div>
+        {items.map(a => (
+          <div key={a.id} onClick={() => onSelect(a)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 14px', borderBottom: '1px solid #f5f5f5', cursor: 'pointer' }}>
+            <span style={{ flex: 1, minWidth: 0, fontSize: '13px', color: a.onOrder ? '#999' : '#000', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.name}</span>
+            {a.onOrder && <span style={{ fontSize: '10px', background: '#e8f4fd', color: '#185FA5', padding: '1px 6px', borderRadius: '8px', fontWeight: '600', whiteSpace: 'nowrap' }}>ON ORDER</span>}
+            <span style={{ fontSize: '12px', color: '#777', whiteSpace: 'nowrap' }}>{detail(a)}</span>
+          </div>
+        ))}
       </div>
-      {alert.onOrder && <span style={{ fontSize: '10px', background: '#e8f4fd', color: '#185FA5', padding: '2px 7px', borderRadius: '8px', fontWeight: '600', whiteSpace: 'nowrap', textTransform: 'uppercase' }}>On order</span>}
-    </div>
-  )
+    )
+  })
 }

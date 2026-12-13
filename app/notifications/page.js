@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import { useRole } from '../../hooks/useRole'
-import { useStockAlerts, StockAlertRow } from '../../components/StockAlerts'
+import { useStockAlerts, StockAlertList } from '../../components/StockAlerts'
 
 export default function Notifications() {
   const [replies, setReplies] = useState([])
@@ -22,11 +22,20 @@ export default function Notifications() {
   const { can, ownerId, loading: roleLoading } = useRole()
   const stock = useStockAlerts(supabase, !roleLoading && can('view_foh') ? ownerId : null)
 
-  // Seeing this page counts as seeing the alerts
+  const canFOH = !roleLoading && can('view_foh')
+  const [view, setView] = useState('replies') // 'replies' | 'stock'
+
+  // The bell links straight to the low stock tab
   useEffect(() => {
-    stock.markSeen()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (new URLSearchParams(window.location.search).get('tab') === 'stock') setView('stock')
+  }, [])
+
+  // Opening the tab counts as seeing the alerts
+  useEffect(() => {
+    if (view === 'stock') stock.markSeen()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stock.alerts])
+  }, [view, stock.alerts])
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768)
@@ -147,27 +156,45 @@ export default function Notifications() {
                 </span>
               )}
             </h1>
-            <p style={{ color: '#999', fontSize: '13px' }}>Low stock and replies from your distributor reps</p>
+            <p style={{ color: '#999', fontSize: '13px' }}>{view === 'stock' ? 'What needs ordering' : 'Replies from your distributor reps'}</p>
           </div>
-          {visible.some(r => !r.read) && filter !== 'archived' && (
+          {view === 'replies' && visible.some(r => !r.read) && filter !== 'archived' && (
             <button onClick={markAllRead} style={{ background: '#fff', color: '#555', border: '1px solid #e8e8e8', padding: '7px 14px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
               Mark all read
             </button>
           )}
         </div>
 
-        {stock.alerts.length > 0 && (
-          <div style={{ background: '#fff', border: '1px solid #e8e8e8', borderRadius: '12px', overflow: 'hidden', marginBottom: '20px' }}>
-            <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-              <div style={{ fontSize: '13px', fontWeight: '600', color: '#000' }}>Low Stock ({stock.alerts.length})</div>
-              <button onClick={() => router.push('/foh/ordering/order')} style={{ background: '#333', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>Build Order →</button>
-            </div>
-            <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
-              {stock.alerts.map(a => <StockAlertRow key={a.id} alert={a} onClick={() => router.push('/foh/ordering')} />)}
-            </div>
+        {canFOH && (
+          <div style={{ display: 'flex', borderBottom: '1px solid #e8e8e8', marginBottom: '16px' }}>
+            {[
+              { key: 'replies', label: 'Replies', count: unreadCount },
+              { key: 'stock', label: 'Low Stock', count: stock.alerts.length },
+            ].map(t => (
+              <button key={t.key} onClick={() => setView(t.key)}
+                style={{ flex: 1, background: 'none', border: 'none', borderBottom: `3px solid ${view === t.key ? '#F5B800' : 'transparent'}`, padding: '10px', fontSize: '14px', fontWeight: view === t.key ? '700' : '400', color: view === t.key ? '#000' : '#888', cursor: 'pointer' }}>
+                {t.label}{t.count > 0 ? ` (${t.count})` : ''}
+              </button>
+            ))}
           </div>
         )}
 
+        {view === 'stock' && (
+          stock.alerts.length === 0 ? (
+            <div style={{ background: '#fff', border: '1px solid #e8e8e8', borderRadius: '12px', padding: '48px', textAlign: 'center' }}>
+              <div style={{ fontSize: '32px', marginBottom: '12px' }}>✅</div>
+              <div style={{ fontSize: '14px', color: '#aaa' }}>Nothing is running low.</div>
+            </div>
+          ) : (
+            <>
+              <StockAlertList alerts={stock.alerts} onSelect={() => router.push('/foh/ordering')} />
+              <button onClick={() => router.push('/foh/ordering/order')} style={{ width: '100%', background: '#333', color: '#fff', border: 'none', padding: '12px', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>Build Order →</button>
+            </>
+          )
+        )}
+
+        {view === 'replies' && (
+        <>
         {/* Filter tabs */}
         <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
           {[
@@ -294,6 +321,8 @@ export default function Notifications() {
               )
             })}
           </div>
+        )}
+        </>
         )}
       </div>
     </div>
