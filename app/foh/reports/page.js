@@ -7,6 +7,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   LineChart, Line, CartesianGrid, Legend
 } from 'recharts'
+import SalesCheck from './pmix/SalesCheck'
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -35,6 +36,7 @@ export default function FOHReports() {
   const [runningReport, setRunningReport] = useState(false)
   const [activeTab, setActiveTab] = useState('variance')
   const [filterCategory, setFilterCategory] = useState('all')
+  const [ranPeriod, setRanPeriod] = useState(null)
   const [isMobile, setIsMobile] = useState(false)
   const router = useRouter()
 
@@ -75,7 +77,7 @@ export default function FOHReports() {
     if (data && data.length >= 2) { setSessionA(data[0].id); setSessionB(data[1].id) }
     if (data && data.length > 1) {
       const trend = [...data].reverse().map(s => ({
-        date: new Date(s.count_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        date: new Date(s.count_date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
         value: parseFloat((s.total_value || 0).toFixed(2)),
         sessionId: s.id
       }))
@@ -164,10 +166,12 @@ export default function FOHReports() {
       const variance = closingQty - openingQty
       const usageCost = usage * data.unit_cost
       const varianceCost = variance * data.unit_cost
-      return { id, name: data.name, category: data.category, unit_cost: data.unit_cost, par: data.par, openingQty, closingQty, received, usage, usageCost, variance, varianceCost }
+      const hasOpening = id in earlierTotals
+      return { id, hasOpening, name: data.name, category: data.category, unit_cost: data.unit_cost, par: data.par, openingQty, closingQty, received, usage, usageCost, variance, varianceCost }
     }).sort((a, b) => Math.abs(b.varianceCost) - Math.abs(a.varianceCost))
 
     setVarianceReport(report)
+    setRanPeriod({ earlier, later })
     setUsageReport([...report].sort((a, b) => b.usageCost - a.usageCost))
 
     const catSummary = CATEGORIES.map(cat => {
@@ -340,7 +344,7 @@ export default function FOHReports() {
                 {/* Tabs + filter */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', gap: '6px' }}>
-                    {[{ key: 'variance', label: 'Variance' }, { key: 'usage', label: 'Usage' }].map(t => (
+                    {[{ key: 'variance', label: 'Variance' }, { key: 'usage', label: 'Usage' }, { key: 'sales', label: 'vs Sales' }].map(t => (
                       <button key={t.key} onClick={() => setActiveTab(t.key)}
                         style={{ padding: '7px 14px', border: '1px solid', borderColor: activeTab === t.key ? '#F5B800' : '#e8e8e8', borderRadius: '20px', fontSize: '12px', fontWeight: activeTab === t.key ? '700' : '400', cursor: 'pointer', background: activeTab === t.key ? '#F5B800' : '#fff', color: activeTab === t.key ? '#000' : '#666' }}>
                         {t.label}
@@ -422,6 +426,11 @@ export default function FOHReports() {
                       </table>
                     </div>
                   )
+                )}
+
+                {activeTab === 'sales' && ranPeriod && (
+                  <SalesCheck key={`${ranPeriod.earlier.id}-${ranPeriod.later.id}`} supabase={supabase} fetchAll={fetchAll}
+                    earlier={ranPeriod.earlier} later={ranPeriod.later} report={varianceReport} filterCategory={filterCategory} isMobile={isMobile} />
                 )}
 
                 {/* Usage table / cards */}
