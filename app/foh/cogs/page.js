@@ -39,7 +39,8 @@ const unitToOz = (qty, unit) => {
   if (unit === 'dash') return qty * 0.03
   if (unit === 'tsp') return qty * 0.17
   if (unit === 'tbsp') return qty * 0.5
-  return qty
+  // ml, l and cup (batch ingredients) by volume; g and lb by weight, which is approximate for a liquid
+  return convertQty(qty, unit, 'oz')
 }
 
 const costOz = (s) => s.bottle_size_oz > 0 ? s.bottle_cost / s.bottle_size_oz : 0
