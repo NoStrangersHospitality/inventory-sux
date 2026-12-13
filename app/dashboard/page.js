@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import { useRole } from '@/hooks/useRole'
+import { useStockAlerts, StockAlertRow } from '@/components/StockAlerts'
 
 export default function Dashboard() {
   const [profile, setProfile] = useState(null)
@@ -22,6 +23,9 @@ export default function Dashboard() {
     process.env.NEXT_PUBLIC_SUPABASE_URL,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   )
+
+  const stock = useStockAlerts(supabase, !roleLoading && can('view_foh') ? ownerId : null)
+  const badgeCount = unreadCount + stock.unseen
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768)
@@ -142,25 +146,38 @@ export default function Dashboard() {
 
           {/* Notification bell */}
           <div style={{ position: 'relative' }}>
-            <button onClick={() => { setNotifOpen(o => !o); setMenuOpen(false) }}
+            <button onClick={() => { if (!notifOpen) stock.markSeen(); setNotifOpen(o => !o); setMenuOpen(false) }}
               style={{ background: 'none', border: '1px solid #e8e8e8', borderRadius: '8px', padding: '6px 10px', cursor: 'pointer', position: 'relative', fontSize: '16px' }}>
               🔔
-              {unreadCount > 0 && (
+              {badgeCount > 0 && (
                 <span style={{ position: 'absolute', top: '-6px', right: '-6px', background: '#E24B4A', color: '#fff', borderRadius: '50%', width: '18px', height: '18px', fontSize: '10px', fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>
-                  {unreadCount > 9 ? '9+' : unreadCount}
+                  {badgeCount > 9 ? '9+' : badgeCount}
                 </span>
               )}
             </button>
 
             {notifOpen && (
               <div style={{ position: 'absolute', right: 0, top: '42px', background: '#fff', border: '1px solid #e8e8e8', borderRadius: '12px', boxShadow: '0 4px 24px rgba(0,0,0,0.12)', width: isMobile ? '300px' : '340px', zIndex: 100, overflow: 'hidden' }}>
+                {stock.alerts.length > 0 && (
+                  <div style={{ borderBottom: '1px solid #f0f0f0' }}>
+                    <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0', fontSize: '13px', fontWeight: '600', color: '#000' }}>Low Stock ({stock.alerts.length})</div>
+                    <div>
+                      {stock.alerts.slice(0, 4).map(a => (
+                        <StockAlertRow key={a.id} alert={a} onClick={() => { setNotifOpen(false); router.push('/foh/ordering') }} />
+                      ))}
+                    </div>
+                    {stock.alerts.length > 4 && (
+                      <div style={{ padding: '8px 16px', fontSize: '11px', color: '#aaa' }}>{stock.alerts.length - 4} more in all notifications</div>
+                    )}
+                  </div>
+                )}
                 <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div style={{ fontSize: '13px', fontWeight: '600', color: '#000' }}>Order Replies</div>
                   {replies.some(r => !r.read) && (
                     <button onClick={markAllRead} style={{ background: 'none', border: 'none', fontSize: '11px', color: '#aaa', cursor: 'pointer' }}>Mark all read</button>
                   )}
                 </div>
-                <div style={{ maxHeight: '360px', overflowY: 'auto' }}>
+                <div style={{ maxHeight: stock.alerts.length ? '200px' : '360px', overflowY: 'auto' }}>
                   {replies.length === 0 ? (
                     <div style={{ padding: '32px', textAlign: 'center', color: '#ccc', fontSize: '13px' }}>
                       No replies yet. Distributor replies to your orders will appear here.
