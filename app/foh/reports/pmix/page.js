@@ -173,6 +173,12 @@ export default function PmixImport() {
           <>
             {saved && <div style={{ ...card, padding: pad, fontSize: '13px', color: '#1a7f37' }}>{saved}</div>}
 
+            {imports.length > 0 && !file && (
+              <button onClick={() => router.push('/foh/reports/pmix/match')} style={{ width: '100%', background: '#333', color: '#fff', border: 'none', padding: '12px', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', marginBottom: '16px' }}>
+                Match Buttons →
+              </button>
+            )}
+
             <div style={{ ...card, padding: pad }}>
               <div style={cardTitle}>Choose your product mix export (.csv)</div>
               <label style={{ display: isMobile ? 'block' : 'inline-block', position: 'relative', background: '#F5B800', color: '#000', padding: '12px 24px', borderRadius: '8px', fontSize: '13px', fontWeight: '700', textAlign: 'center', cursor: 'pointer' }}>
