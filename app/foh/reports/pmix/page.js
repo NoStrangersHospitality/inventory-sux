@@ -174,9 +174,14 @@ export default function PmixImport() {
             {saved && <div style={{ ...card, padding: pad, fontSize: '13px', color: '#1a7f37' }}>{saved}</div>}
 
             {imports.length > 0 && !file && (
-              <button onClick={() => router.push('/foh/reports/pmix/match')} style={{ width: '100%', background: '#333', color: '#fff', border: 'none', padding: '12px', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', marginBottom: '16px' }}>
-                Match Buttons →
-              </button>
+              <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
+                <button onClick={() => router.push('/foh/reports/pmix/match')} style={{ flex: 1, background: '#333', color: '#fff', border: 'none', padding: '12px', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
+                  Match Buttons →
+                </button>
+                <button onClick={() => router.push('/foh/reports/pmix/usage')} style={{ flex: 1, background: '#333', color: '#fff', border: 'none', padding: '12px', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
+                  See Usage →
+                </button>
+              </div>
             )}
 
             <div style={{ ...card, padding: pad }}>
