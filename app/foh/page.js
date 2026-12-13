@@ -8,6 +8,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   LineChart, Line, CartesianGrid
 } from 'recharts'
+import AppHeader from '@/components/AppHeader'
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -161,19 +162,9 @@ export default function FOH() {
   return (
     <div style={{ minHeight: '100vh', background: '#f5f5f3', fontFamily: '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif' }}>
 
-      <div style={{ background: '#fff', borderBottom: '2px solid #F5B800', padding: isMobile ? '10px 16px' : '10px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div onClick={() => router.push('/dashboard')} style={{ fontSize: isMobile ? '18px' : '22px', fontWeight: '900', fontStyle: 'italic', letterSpacing: '-1px', cursor: 'pointer' }}>
-          <span style={{ color: '#000' }}>Inventory</span>
-          <span style={{ color: '#F5B800' }}>Sux</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button onClick={() => router.push('/dashboard')} style={{ background: '#333', border: 'none', color: '#fff', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>← Home</button>
-          <button onClick={async () => { await supabase.auth.signOut(); router.push('/auth/login') }}
-            style={{ background: 'none', border: '1px solid #e8e8e8', color: '#aaa', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>
-            {isMobile ? '↩' : 'Log Out'}
-          </button>
-        </div>
-      </div>
+      <AppHeader>
+        <button onClick={() => router.push('/dashboard')} style={{ background: '#333', border: 'none', color: '#fff', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>← Home</button>
+      </AppHeader>
 
       <div style={{ padding: isMobile ? '20px 16px' : '28px 24px', maxWidth: '1100px', margin: '0 auto' }}>
 

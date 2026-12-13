@@ -4,28 +4,21 @@ import { useEffect, useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import { useRole } from '@/hooks/useRole'
-import { useStockAlerts, stockSummary } from '@/components/StockAlerts'
+import AppHeader from '@/components/AppHeader'
 
 export default function Dashboard() {
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [notifOpen, setNotifOpen] = useState(false)
-  const [replies, setReplies] = useState([])
-  const [unreadCount, setUnreadCount] = useState(0)
   const [pendingOrders, setPendingOrders] = useState([])
   const [bannerDismissed, setBannerDismissed] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const router = useRouter()
-  const { role, can, ownerId, loading: roleLoading } = useRole()
+  const { role, can, loading: roleLoading } = useRole()
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   )
-
-  const stock = useStockAlerts(supabase, !roleLoading && can('view_foh') ? ownerId : null)
-  const badgeCount = unreadCount + stock.unseen
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768)
@@ -34,27 +27,13 @@ export default function Dashboard() {
     return () => window.removeEventListener('resize', check)
   }, [])
 
-  const loadReplies = async (userId) => {
-    const { data } = await supabase
-      .from('order_replies')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(20)
-    setReplies(data || [])
-    setUnreadCount((data || []).filter(r => !r.read).length)
-  }
-
   useEffect(() => {
-    let realtimeChannel
-
     const getUser = async () => {
       const { data: { session } } = await supabase.auth.getSession()
       if (!session) { router.push('/auth/login'); return }
 
       const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single()
       setProfile(prof)
-      await loadReplies(session.user.id)
 
       const ownerIdToUse = prof?.owner_user_id || session.user.id
       const { data: pending } = await supabase
@@ -70,36 +49,10 @@ export default function Dashboard() {
       setBannerDismissed(!!dismissed)
 
       setLoading(false)
-
-      realtimeChannel = supabase
-        .channel('order_replies_live')
-        .on('postgres_changes', {
-          event: 'INSERT', schema: 'public', table: 'order_replies',
-          filter: `user_id=eq.${session.user.id}`
-        }, (payload) => {
-          setReplies(prev => [payload.new, ...prev])
-          setUnreadCount(prev => prev + 1)
-        })
-        .subscribe()
     }
 
     getUser()
-    return () => { if (realtimeChannel) supabase.removeChannel(realtimeChannel) }
   }, [])
-
-  const markAllRead = async () => {
-    const unreadIds = replies.filter(r => !r.read).map(r => r.id)
-    if (unreadIds.length === 0) return
-    await supabase.from('order_replies').update({ read: true }).in('id', unreadIds)
-    setReplies(prev => prev.map(r => ({ ...r, read: true })))
-    setUnreadCount(0)
-  }
-
-  const markRead = async (id) => {
-    await supabase.from('order_replies').update({ read: true }).eq('id', id)
-    setReplies(prev => prev.map(r => r.id === id ? { ...r, read: true } : r))
-    setUnreadCount(prev => Math.max(0, prev - 1))
-  }
 
   const dismissBanner = () => {
     sessionStorage.setItem('delivery_banner_dismissed', 'true')
@@ -129,135 +82,7 @@ export default function Dashboard() {
   return (
     <div style={{ minHeight: '100vh', background: '#f5f5f3', fontFamily: '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif', overflowX: 'hidden' }}>
 
-      {/* Topbar */}
-      <div style={{ background: '#fff', borderBottom: '2px solid #F5B800', padding: isMobile ? '10px 12px' : '10px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ fontSize: isMobile ? '18px' : '22px', fontWeight: '900', fontStyle: 'italic', letterSpacing: '-1px' }}>
-          <span style={{ color: '#000' }}>Inventory</span>
-          <span style={{ color: '#F5B800' }}>Sux</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-
-          {!isMobile && (
-            <div style={{ textAlign: 'right', marginRight: '4px' }}>
-              <div style={{ fontSize: '13px', fontWeight: '500', color: '#000' }}>{profile?.first_name} {profile?.last_name}</div>
-              <div style={{ fontSize: '11px', color: '#999' }}>{profile?.bar_name}</div>
-            </div>
-          )}
-
-          {/* Notification bell */}
-          <div style={{ position: 'relative' }}>
-            <button onClick={() => { if (!notifOpen) stock.markSeen(); setNotifOpen(o => !o); setMenuOpen(false) }}
-              style={{ background: 'none', border: '1px solid #e8e8e8', borderRadius: '8px', padding: '6px 10px', cursor: 'pointer', position: 'relative', fontSize: '16px' }}>
-              🔔
-              {badgeCount > 0 && (
-                <span style={{ position: 'absolute', top: '-6px', right: '-6px', background: '#E24B4A', color: '#fff', borderRadius: '50%', width: '18px', height: '18px', fontSize: '10px', fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>
-                  {badgeCount > 9 ? '9+' : badgeCount}
-                </span>
-              )}
-            </button>
-
-            {notifOpen && (
-              <div style={{ position: 'absolute', right: 0, top: '42px', background: '#fff', border: '1px solid #e8e8e8', borderRadius: '12px', boxShadow: '0 4px 24px rgba(0,0,0,0.12)', width: isMobile ? '300px' : '340px', zIndex: 100, overflow: 'hidden' }}>
-                {stock.alerts.length > 0 && (
-                  <div onClick={() => { setNotifOpen(false); router.push('/notifications?tab=stock') }}
-                    style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                    <span style={{ fontSize: '13px', fontWeight: '600', color: '#000' }}>📦 {stockSummary(stock.alerts)}</span>
-                    <span style={{ fontSize: '14px', color: '#F5B800', fontWeight: '700' }}>→</span>
-                  </div>
-                )}
-                <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ fontSize: '13px', fontWeight: '600', color: '#000' }}>Order Replies</div>
-                  {replies.some(r => !r.read) && (
-                    <button onClick={markAllRead} style={{ background: 'none', border: 'none', fontSize: '11px', color: '#aaa', cursor: 'pointer' }}>Mark all read</button>
-                  )}
-                </div>
-                <div style={{ maxHeight: '360px', overflowY: 'auto' }}>
-                  {replies.length === 0 ? (
-                    <div style={{ padding: '32px', textAlign: 'center', color: '#ccc', fontSize: '13px' }}>
-                      No replies yet. Distributor replies to your orders will appear here.
-                    </div>
-                  ) : replies.map(reply => (
-                    <div key={reply.id} onClick={() => markRead(reply.id)}
-                      style={{ padding: '14px 16px', borderBottom: '1px solid #f5f5f5', background: reply.read ? 'transparent' : '#fffdf0', cursor: 'pointer' }}
-                      onMouseEnter={e => e.currentTarget.style.background = '#fafafa'}
-                      onMouseLeave={e => e.currentTarget.style.background = reply.read ? 'transparent' : '#fffdf0'}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '4px' }}>
-                        <div style={{ fontSize: '13px', fontWeight: '500', color: '#000' }}>
-                          {!reply.read && <span style={{ display: 'inline-block', width: '7px', height: '7px', background: '#F5B800', borderRadius: '50%', marginRight: '6px', verticalAlign: 'middle' }} />}
-                          {reply.distributor_name || 'Distributor'}
-                        </div>
-                        <div style={{ fontSize: '10px', color: '#aaa', whiteSpace: 'nowrap', marginLeft: '8px' }}>
-                          {new Date(reply.created_at).toLocaleDateString()} {new Date(reply.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                      </div>
-                      <div style={{ fontSize: '12px', color: '#555', lineHeight: '1.5' }}>{reply.message}</div>
-                      <div style={{ fontSize: '10px', color: '#aaa', marginTop: '4px', textTransform: 'uppercase', letterSpacing: '0.4px' }}>via {reply.channel || 'sms'}</div>
-                    </div>
-                  ))}
-                </div>
-                <div onClick={() => { setNotifOpen(false); router.push('/notifications') }}
-                  style={{ padding: '12px 16px', textAlign: 'center', fontSize: '12px', color: '#F5B800', fontWeight: '600', cursor: 'pointer', borderTop: '1px solid #f0f0f0', background: '#fafafa' }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#f5f5f3'}
-                  onMouseLeave={e => e.currentTarget.style.background = '#fafafa'}>
-                  View all notifications →
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Account menu */}
-          <div style={{ position: 'relative' }}>
-            <button onClick={() => { setMenuOpen(o => !o); setNotifOpen(false) }}
-              style={{ background: '#333', color: '#fff', border: 'none', borderRadius: '6px', padding: '6px 10px', fontSize: '12px', cursor: 'pointer' }}>
-              {isMobile ? '☰' : 'Account ▾'}
-            </button>
-            {menuOpen && (
-              <div style={{ position: 'absolute', right: 0, top: '36px', background: '#fff', border: '1px solid #e8e8e8', borderRadius: '10px', boxShadow: '0 4px 16px rgba(0,0,0,0.1)', minWidth: '180px', zIndex: 100, overflow: 'hidden' }}>
-                {isMobile && (
-                  <div style={{ padding: '12px 16px', borderBottom: '1px solid #f0f0f0', background: '#fafafa' }}>
-                    <div style={{ fontSize: '13px', fontWeight: '600', color: '#000' }}>{profile?.first_name} {profile?.last_name}</div>
-                    <div style={{ fontSize: '11px', color: '#aaa' }}>{profile?.bar_name}</div>
-                  </div>
-                )}
-                {can('account_settings') && (
-                  <div onClick={() => { setMenuOpen(false); router.push('/account') }}
-                    style={{ padding: '11px 16px', fontSize: '13px', color: '#000', cursor: 'pointer', borderBottom: '1px solid #f0f0f0' }}
-                    onMouseEnter={e => e.currentTarget.style.background = '#fafafa'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                    👤 Account Settings
-                  </div>
-                )}
-                <div onClick={() => { setMenuOpen(false); router.push('/support') }}
-                  style={{ padding: '11px 16px', fontSize: '13px', color: '#000', cursor: 'pointer', borderBottom: '1px solid #f0f0f0' }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#fafafa'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                  🎫 Support
-                </div>
-                <div onClick={() => { setMenuOpen(false); router.push('/help') }}
-                  style={{ padding: '11px 16px', fontSize: '13px', color: '#000', cursor: 'pointer', borderBottom: '1px solid #f0f0f0' }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#fafafa'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                  📖 Help Center
-                </div>
-                {profile?.is_admin && (
-                  <div onClick={() => { setMenuOpen(false); router.push('/admin') }}
-                    style={{ padding: '11px 16px', fontSize: '13px', color: '#000', cursor: 'pointer', borderBottom: '1px solid #f0f0f0' }}
-                    onMouseEnter={e => e.currentTarget.style.background = '#fafafa'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                    ⚙️ Admin
-                  </div>
-                )}
-                <div onClick={async () => { setMenuOpen(false); await supabase.auth.signOut(); router.push('/auth/login') }}
-                  style={{ padding: '11px 16px', fontSize: '13px', color: '#E24B4A', cursor: 'pointer' }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#fafafa'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                  Log Out
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <AppHeader />
 
       {/* Body */}
       <div style={{ padding: isMobile ? '20px 16px' : '32px 24px', maxWidth: '900px', margin: '0 auto' }}>
@@ -402,10 +227,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {(menuOpen || notifOpen) && (
-        <div onClick={() => { setMenuOpen(false); setNotifOpen(false) }}
-          style={{ position: 'fixed', inset: 0, zIndex: 99 }} />
-      )}
     </div>
   )
 }

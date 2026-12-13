@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { stockAlerts } from '../lib/stock'
 
 const SEEN_KEY = 'isux-stock-seen'
+export const NOTIFICATIONS_CHANGED = 'isux-notifications-changed'
+const cache = { ownerId: null, alerts: [] }
 const keyOf = (a) => `${a.id}:${a.level}`
 const readSeen = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || [] } catch { return [] } }
 
@@ -11,6 +13,12 @@ const readSeen = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY))
 export function useStockAlerts(supabase, ownerId) {
   const [alerts, setAlerts] = useState([])
   const [seen, setSeen] = useState(readSeen)
+
+  useEffect(() => {
+    const refresh = () => setSeen(readSeen())
+    window.addEventListener(NOTIFICATIONS_CHANGED, refresh)
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED, refresh)
+  }, [])
 
   useEffect(() => {
     if (!ownerId) return
@@ -43,7 +51,8 @@ export function useStockAlerts(supabase, ownerId) {
       return stockAlerts({ items, imports, usage, lastCount: counts.data?.[0]?.count_date || null, onOrder, today })
     }
 
-    load().then(a => current && setAlerts(a)).catch(e => console.error('stock alerts failed:', e))
+    if (cache.ownerId === ownerId) setAlerts(cache.alerts) // eslint-disable-line react-hooks/set-state-in-effect
+    load().then(a => { Object.assign(cache, { ownerId, alerts: a }); if (current) setAlerts(a) }).catch(e => console.error('stock alerts failed:', e))
     return () => { current = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerId])
@@ -55,6 +64,7 @@ export function useStockAlerts(supabase, ownerId) {
     const next = alerts.map(keyOf)
     setSeen(next)
     try { localStorage.setItem(SEEN_KEY, JSON.stringify(next)) } catch { /* not remembered */ }
+    window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED))
   }
 
   return { alerts, unseen, markSeen }

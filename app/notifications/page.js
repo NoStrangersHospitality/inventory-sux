@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import { useRole } from '../../hooks/useRole'
-import { useStockAlerts, StockAlertList } from '../../components/StockAlerts'
+import { useStockAlerts, StockAlertList, NOTIFICATIONS_CHANGED } from '../../components/StockAlerts'
+import AppHeader from '@/components/AppHeader'
 
 export default function Notifications() {
   const [replies, setReplies] = useState([])
@@ -44,6 +45,8 @@ export default function Notifications() {
     return () => window.removeEventListener('resize', check)
   }, [])
 
+  const changed = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED))
+
   const loadReplies = async (userId) => {
     const { data } = await supabase
       .from('order_replies')
@@ -66,22 +69,26 @@ export default function Notifications() {
 
   const markRead = async (id) => {
     await supabase.from('order_replies').update({ read: true }).eq('id', id)
+    changed()
     setReplies(prev => prev.map(r => r.id === id ? { ...r, read: true } : r))
   }
 
   const markUnread = async (id) => {
     await supabase.from('order_replies').update({ read: false }).eq('id', id)
+    changed()
     setReplies(prev => prev.map(r => r.id === id ? { ...r, read: false } : r))
   }
 
   const archive = async (id) => {
     await supabase.from('order_replies').update({ archived: true, read: true }).eq('id', id)
+    changed()
     setReplies(prev => prev.map(r => r.id === id ? { ...r, archived: true, read: true } : r))
     if (expanded === id) setExpanded(null)
   }
 
   const unarchive = async (id) => {
     await supabase.from('order_replies').update({ archived: false }).eq('id', id)
+    changed()
     setReplies(prev => prev.map(r => r.id === id ? { ...r, archived: false } : r))
   }
 
@@ -89,6 +96,7 @@ export default function Notifications() {
     const ids = visible.filter(r => !r.read).map(r => r.id)
     if (!ids.length) return
     await supabase.from('order_replies').update({ read: true }).in('id', ids)
+    changed()
     setReplies(prev => prev.map(r => ids.includes(r.id) ? { ...r, read: true } : r))
   }
 
@@ -134,14 +142,11 @@ export default function Notifications() {
     <div style={{ minHeight: '100vh', background: '#f5f5f3', fontFamily: '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif' }}>
 
       {/* Topbar */}
-      <div style={{ background: '#fff', borderBottom: '2px solid #F5B800', padding: isMobile ? '10px 16px' : '10px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div onClick={() => router.push('/dashboard')} style={{ fontSize: isMobile ? '18px' : '22px', fontWeight: '900', fontStyle: 'italic', letterSpacing: '-1px', cursor: 'pointer' }}>
-          <span style={{ color: '#000' }}>Inventory</span><span style={{ color: '#F5B800' }}>Sux</span>
-        </div>
+      <AppHeader>
         <button onClick={() => router.push('/dashboard')} style={{ background: '#333', border: 'none', color: '#fff', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>
           ← Dashboard
         </button>
-      </div>
+      </AppHeader>
 
       <div style={{ padding: isMobile ? '16px' : '28px 24px', maxWidth: '720px', margin: '0 auto' }}>
 
