@@ -67,7 +67,7 @@ export default function SalesCheck({ supabase, fetchAll, earlier, later, report,
     dollars: parseFloat(flags.dollars) >= 0 ? parseFloat(flags.dollars) : DEFAULT_FLAGS.dollars,
   }), [data, report, flags])
 
-  if (error) return <div style={{ ...card, fontSize: '13px', color: '#c00' }}>Could not load the sales comparison: {error}</div>
+  if (error) return <div style={{ ...card, fontSize: '13px', color: '#c00' }}>Could not load variance: {error}</div>
   if (!result) return <div style={{ ...card, fontSize: '13px', color: '#aaa' }}>Loading...</div>
 
   const { coverage } = data
@@ -108,7 +108,7 @@ export default function SalesCheck({ supabase, fetchAll, earlier, later, report,
     const csv = out.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    a.download = `foh_vs_sales_${earlier.count_date}_to_${later.count_date}.csv`
+    a.download = `foh_variance_${earlier.count_date}_to_${later.count_date}.csv`
     a.click()
   }
 

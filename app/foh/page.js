@@ -240,7 +240,7 @@ export default function FOH() {
           <div style={{ background: '#fff', border: '1px solid #e8e8e8', borderRadius: '12px', padding: '16px 20px', marginBottom: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
               <div style={{ fontSize: '13px', fontWeight: '600', color: '#000' }}>Top Movers — Last Two Counts</div>
-              <button onClick={() => router.push('/foh/reports')} style={{ background: 'none', border: 'none', fontSize: '12px', color: '#F5B800', cursor: 'pointer', fontWeight: '500' }}>Full Report →</button>
+              <button onClick={() => router.push('/foh/reports/usage')} style={{ background: 'none', border: 'none', fontSize: '12px', color: '#F5B800', cursor: 'pointer', fontWeight: '500' }}>Full Report →</button>
             </div>
             {isMobile ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -257,7 +257,7 @@ export default function FOH() {
             ) : (
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
-                  <tr>{['Item', 'Unit Variance', 'Value Variance'].map((h, i) => (
+                  <tr>{['Item', 'Unit Change', 'Value Change'].map((h, i) => (
                     <th key={i} style={{ textAlign: i === 0 ? 'left' : 'right', fontSize: '11px', color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.4px', padding: '6px 10px', borderBottom: '1px solid #f0f0f0' }}>{h}</th>
                   ))}</tr>
                 </thead>

@@ -233,6 +233,10 @@ export default function PmixUsage() {
                     )
                   })}
                 </div>
+
+                {savedTotals.length > 0 && (
+                  <button onClick={() => router.push('/foh/reports/usage')} style={{ width: '100%', background: '#333', color: '#fff', border: 'none', padding: '12px', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>See Variance →</button>
+                )}
               </>
             )}
           </>
