@@ -5,6 +5,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useRole } from '@/hooks/useRole'
 import AppHeader from '@/components/AppHeader'
+import PrintOrderSheet from '@/components/PrintOrderSheet'
 
 function Order() {
   const [items, setItems] = useState([])
@@ -746,11 +747,19 @@ function Order() {
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
               <h1 style={{ fontSize: isMobile ? '17px' : '20px', fontWeight: '500', color: '#000' }}>Order Sheet</h1>
-              {draftOrder && <span style={{ background: '#FAEEDA', color: '#854F0B', border: '1px solid #f0c080', borderRadius: '10px', fontSize: '11px', padding: '3px 10px', fontWeight: '500' }}>Draft saved</span>}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {draftOrder && <span style={{ background: '#FAEEDA', color: '#854F0B', border: '1px solid #f0c080', borderRadius: '10px', fontSize: '11px', padding: '3px 10px', fontWeight: '500' }}>Draft saved</span>}
+                <button onClick={() => window.print()} style={{ background: '#fff', color: '#555', border: '1px solid #e8e8e8', borderRadius: '8px', padding: '6px 12px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
+                  🖨️ Print
+                </button>
+              </div>
             </div>
             <div style={{ background: '#fffbe6', border: '1px solid #f0d060', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '12px', color: '#a07800' }}>
               💡 Enter what you have on hand — suggested qty calculates automatically.
             </div>
+            <PrintOrderSheet title="Order Sheet" itemLabel="Product" groups={orderRows}
+              getMethod={name => distributors.find(d => d.name === name)?.order_method}
+              getHistory={getItemHistory} getAverage={getItemHistoryAvg} />
             {Object.keys(orderRows).map(dn => {
               const dist = distributors.find(d => d.name === dn)
               return (
